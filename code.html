@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+.wrap { padding: 1rem; font-family: sans-serif; }
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.toolbar input[type=text] { flex: 1; min-width: 160px; font-size: 13px; padding: 0 10px; height: 34px; border-radius: 8px; border: 1px solid #ddd; }
+.toolbar select { height: 34px; font-size: 13px; border-radius: 8px; border: 1px solid #ddd; padding: 0 6px; }
+.btn { height: 34px; padding: 0 14px; font-size: 13px; border-radius: 8px; border: 1px solid #ddd; background: #fff; cursor: pointer; }
+.btn:hover { background: #f5f5f5; }
+.filter-row { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 100px 100px; gap: 8px; margin-bottom: 10px; align-items: end; }
+.filter-row input, .filter-row select { height: 32px; font-size: 12px; border-radius: 8px; border: 1px solid #ddd; padding: 0 8px; width: 100%; }
+.filter-label { font-size: 11px; color: #888; margin-bottom: 3px; }
+.meta { font-size: 12px; color: #555; margin-bottom: 8px; font-weight: 500; }
+.table-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid #eee; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th { background: #f8f8f8; padding: 9px 12px; text-align: left; font-weight: 500; font-size: 12px; color: #666; border-bottom: 1px solid #eee; cursor: pointer; user-select: none; }
+tbody tr { border-bottom: 1px solid #eee; }
+tbody tr:last-child { border-bottom: none; }
+tbody tr:hover { background: #fafafa; }
+tbody td { padding: 8px 12px; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 500; }
+.badge-pro { background: #D4EDDA; color: #155724; }
+.badge-enterprise { background: #CCE5FF; color: #004085; }
+.badge-starter { background: #FFF3CD; color: #856404; }
+.badge-active { background: #D4EDDA; color: #155724; }
+.badge-inactive { background: #F8D7DA; color: #721c24; }
+.badge-trial { background: #FFF3CD; color: #856404; }
+.pagination { display: flex; align-items: center; gap: 4px; margin-top: 12px; justify-content: space-between; flex-wrap: wrap; }
+.pg-btn { width: 30px; height: 30px; border-radius: 6px; border: 1px solid #ddd; background: #fff; font-size: 12px; cursor: pointer; }
+.pg-btn.active { background: #e8f0fe; color: #1a56db; border-color: #a4c2f4; font-weight: 600; }
+.pg-btn:disabled { opacity: 0.35; cursor: default; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="toolbar">
+    <input type="text" id="globalSearch" placeholder="Search all columns…">
+    <button class="btn" onclick="toggleFilters()">⚙ Filters</button>
+    <button class="btn" onclick="exportCSV()">⬇ Export</button>
+    <button class="btn" onclick="clearAll()">✕ Clear</button>
+    <span style="font-size:12px">Rows:</span>
+    <select id="rowsPerPage" onchange="render()">
+      <option>10</option><option>25</option><option>50</option>
+    </select>
+  </div>
+
+  <div id="filterPanel" style="display:none; background:#f9f9f9; border-radius:8px; padding:12px; margin-bottom:10px; border:1px solid #eee;">
+    <div class="filter-row">
+      <div><div class="filter-label">Name</div><input type="text" id="fName" placeholder="Filter…" oninput="render()"></div>
+      <div><div class="filter-label">Company</div><input type="text" id="fCompany" placeholder="Filter…" oninput="render()"></div>
+      <div><div class="filter-label">Plan</div>
+        <select id="fPlan" onchange="render()">
+          <option value="">All</option><option>Starter</option><option>Pro</option><option>Enterprise</option>
+        </select>
+      </div>
+      <div><div class="filter-label">Status</div>
+        <select id="fStatus" onchange="render()">
+          <option value="">All</option><option>Active</option><option>Inactive</option><option>Trial</option>
+        </select>
+      </div>
+      <div><div class="filter-label">Min Revenue</div><input type="number" id="fMinRev" placeholder="0" oninput="render()"></div>
+      <div><div class="filter-label">Max Revenue</div><input type="number" id="fMaxRev" placeholder="∞" oninput="render()"></div>
+    </div>
+  </div>
+
+  <div class="meta" id="meta"></div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th onclick="sortBy('name')">Name</th>
+          <th onclick="sortBy('email')">Email</th>
+          <th onclick="sortBy('company')">Company</th>
+          <th onclick="sortBy('plan')">Plan</th>
+          <th onclick="sortBy('status')">Status</th>
+          <th onclick="sortBy('revenue')">Revenue</th>
+          <th onclick="sortBy('joined')">Joined</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <div id="pgInfo" style="font-size:12px;color:#777;"></div>
+    <div id="pgBtns" style="display:flex;gap:4px;align-items:center;"></div>
+  </div>
+</div>
+
+<script>
+// ── Sample data generation ──────────────────────────────────────────────────
+const RAW = [];
+const rng = (seed) => { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; };
+const r = rng(42);
+
+const names     = ["Aisha Okonkwo","Alex Johnson","Amara Diallo","Ana Souza","Ben Carter",
+                   "Carlos Rivera","Diana Chen","Elena Petrov","Felix Wagner","Grace Kim",
+                   "Hiro Tanaka","Isabel Martins","James Wilson","Kavya Patel","Lena Müller",
+                   "Marco Rossi","Nina Johansson","Omar Hassan","Priya Singh","Quinn Taylor"];
+const companies = ["Orbit Tech","Acme Corp","DataBridge","Quantum Base","NovaSoft",
+                   "BlueStar","TechVault","ClearView","PeakFlow","AxisWorks"];
+const plans     = ["Starter","Pro","Enterprise"];
+const statuses  = ["Active","Active","Active","Active","Inactive","Trial"];
+const sfx       = ["","B","C","D"];
+const domains   = ["gmail.com","corp.io","work.co","tech.org"];
+
+for (let i = 0; i < 120; i++) {
+  const nb = names[Math.floor(r() * names.length)];
+  const sx = sfx[Math.floor(r() * sfx.length)];
+  const nm = sx ? nb + " " + sx : nb;
+  const em = nb.toLowerCase().replace(" ", ".") + Math.floor(r() * 200) + "@" + domains[Math.floor(r() * domains.length)];
+  const co = companies[Math.floor(r() * companies.length)];
+  const pl = plans[Math.floor(r() * plans.length)];
+  const st = statuses[Math.floor(r() * statuses.length)];
+  const rev = Math.round(1000 + r() * 59000);
+  const y = 2018 + Math.floor(r() * 6);
+  const m = 1 + Math.floor(r() * 12);
+  const d = 1 + Math.floor(r() * 28);
+  const jn = `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+  RAW.push({ name: nm, email: em, company: co, plan: pl, status: st, revenue: rev, joined: jn });
+}
+
+// ── State ───────────────────────────────────────────────────────────────────
+let sortCol = "name", sortDir = 1, page = 1;
+
+// ── Filtering & sorting ─────────────────────────────────────────────────────
+function getFiltered() {
+  const gs  = document.getElementById("globalSearch").value.toLowerCase();
+  const fn  = document.getElementById("fName").value.toLowerCase();
+  const fc  = document.getElementById("fCompany").value.toLowerCase();
+  const fp  = document.getElementById("fPlan").value;
+  const fs  = document.getElementById("fStatus").value;
+  const fmn = parseFloat(document.getElementById("fMinRev").value) || 0;
+  const fmx = parseFloat(document.getElementById("fMaxRev").value) || Infinity;
+
+  return RAW.filter(row => {
+    if (gs && !Object.values(row).join(" ").toLowerCase().includes(gs)) return false;
+    if (fn && !row.name.toLowerCase().includes(fn))                     return false;
+    if (fc && !row.company.toLowerCase().includes(fc))                  return false;
+    if (fp && row.plan !== fp)                                           return false;
+    if (fs && row.status !== fs)                                         return false;
+    if (row.revenue < fmn || row.revenue > fmx)                         return false;
+    return true;
+  }).sort((a, b) => {
+    const av = a[sortCol], bv = b[sortCol];
+    return typeof av === "number" ? (av - bv) * sortDir : av.localeCompare(bv) * sortDir;
+  });
+}
+
+function sortBy(col) {
+  if (sortCol === col) sortDir *= -1; else { sortCol = col; sortDir = 1; }
+  page = 1;
+  render();
+}
+
+// ── Render ──────────────────────────────────────────────────────────────────
+function render() {
+  const data      = getFiltered();
+  const rpp       = parseInt(document.getElementById("rowsPerPage").value);
+  const totalPages = Math.max(1, Math.ceil(data.length / rpp));
+  if (page > totalPages) page = totalPages;
+  const slice     = data.slice((page - 1) * rpp, page * rpp);
+  const totalRev  = data.reduce((s, r) => s + r.revenue, 0);
+
+  document.getElementById("meta").textContent =
+    `${data.length} of ${RAW.length} records · Total revenue: $${totalRev.toLocaleString()}`;
+
+  document.getElementById("tbody").innerHTML = slice.map(row => `
+    <tr>
+      <td>${row.name}</td>
+      <td style="color:#888;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${row.email}</td>
+      <td>${row.company}</td>
+      <td><span class="badge badge-${row.plan.toLowerCase()}">${row.plan}</span></td>
+      <td><span class="badge badge-${row.status.toLowerCase()}">${row.status}</span></td>
+      <td>$${row.revenue.toLocaleString()}</td>
+      <td>${row.joined}</td>
+    </tr>`).join("");
+
+  document.getElementById("pgInfo").textContent = `Page ${page} of ${totalPages} (${data.length} rows)`;
+
+  // Pagination buttons
+  const pages = new Set([1]);
+  for (let i = Math.max(2, page - 1); i <= Math.min(totalPages - 1, page + 1); i++) pages.add(i);
+  if (totalPages > 1) pages.add(totalPages);
+
+  let html = `<button class="pg-btn" onclick="goPage(${page-1})" ${page===1?"disabled":""}>‹</button>`;
+  let prev = -1;
+  for (const p of pages) {
+    if (prev !== -1 && p - prev > 1) html += `<span style="font-size:12px;padding:0 2px">…</span>`;
+    html += `<button class="pg-btn${p===page?" active":""}" onclick="goPage(${p})">${p}</button>`;
+    prev = p;
+  }
+  html += `<button class="pg-btn" onclick="goPage(${page+1})" ${page===totalPages?"disabled":""}>›</button>`;
+  document.getElementById("pgBtns").innerHTML = html;
+}
+
+function goPage(p)      { page = p; render(); }
+function toggleFilters(){ const fp = document.getElementById("filterPanel"); fp.style.display = fp.style.display === "none" ? "block" : "none"; }
+function clearAll()     { ["globalSearch","fName","fCompany","fMinRev","fMaxRev"].forEach(id => document.getElementById(id).value = ""); ["fPlan","fStatus"].forEach(id => document.getElementById(id).value = ""); page = 1; render(); }
+function exportCSV() {
+  const data = getFiltered();
+  const rows = [["Name","Email","Company","Plan","Status","Revenue","Joined"].join(","),
+    ...data.map(r => [r.name, r.email, r.company, r.plan, r.status, r.revenue, r.joined].join(","))];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" }));
+  a.download = "customers.csv"; a.click();
+}
+
+document.getElementById("globalSearch").addEventListener("input", () => { page = 1; render(); });
+render();
+</script>
+</body>
+</html>
